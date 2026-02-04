@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Local ChatBI 简易UI</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 16px; }
+      .row { display: flex; gap: 8px; margin-top: 8px; }
+      #out { white-space: pre-wrap; border: 1px solid #ddd; padding: 8px; height: 300px; overflow: auto; }
+      #citations pre { background: #f7f7f7; padding: 6px; }
+    </style>
+  </head>
+  <body>
+    <h2>Local ChatBI 简易UI（后端回退）</h2>
+    <div class="row">
+      <label>会话ID <input id="sid" value="1" /></label>
+      <label>模式
+        <select id="mode">
+          <option value="llm">LLM</option>
+          <option value="rag">RAG</option>
+          <option value="agent">Agent</option>
+          <option value="structured">Structured</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="rag_enabled" />RAG开关</label>
+      <label><input type="checkbox" id="tools_enabled" />Agent</label>
+      <label><input type="checkbox" id="structured_enabled" />结构化</label>
+      <label>top_k <input id="top_k" type="number" value="4" /></label>
+      <label>HyDE <input type="checkbox" id="hyde" /></label>
+    </div>
+    <div class="row">
+      <input id="msg" style="flex:1" placeholder="输入问题" />
+      <button id="send">发送</button>
+    </div>
+    <h3>流式输出</h3>
+    <div id="out"></div>
+    <h3>引用</h3>
+    <div id="citations"></div>
+    <script>
+      async function post(url, body) {
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        return res.json()
+      }
+      async function stream(url, body, onChunk, onDone) {
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+        const reader = res.body.getReader()
+        const decoder = new TextDecoder()
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          const text = decoder.decode(value)
+          const lines = text.split("\\n\\n")
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              const payload = line.slice(6)
+              if (payload === "[DONE]") onDone()
+              else onChunk(payload)
+            }
+          }
+        }
+        onDone()
+      }
+      document.getElementById("send").onclick = async () => {
+        const sid = document.getElementById("sid").value
+        const mode = document.getElementById("mode").value
+        const top_k = Number(document.getElementById("top_k").value || 4)
+        const rag_enabled = document.getElementById("rag_enabled").checked
+        const tools_enabled = document.getElementById("tools_enabled").checked
+        const structured_enabled = document.getElementById("structured_enabled").checked
+        const hyde = document.getElementById("hyde").checked
+        const message = document.getElementById("msg").value
+        const params = { temperature: 0.7, top_p: 1, top_k, score_threshold: 0, hyde, tools_enabled, rag_enabled, show_citations: true, structured_enabled }
+        const req = { session_id: sid, message, mode, params }
+        const out = document.getElementById("out"); out.textContent = ""
+        const ctn = document.getElementById("citations"); ctn.innerHTML = ""
+        stream("/api/chat/stream", req, (t) => { out.textContent += t }, () => {})
+        const r = await post("/api/chat", req)
+        if (r && r.citations) {
+          for (const c of r.citations) {
+            const div = document.createElement("div")
+            div.innerHTML = "<b>" + c.source + "</b><pre>" + c.snippet + "</pre>"
+            ctn.appendChild(div)
+          }
+        }
+      }
+    </script>
+  </body>
+  </html>

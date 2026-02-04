@@ -1,0 +1,35 @@
+node_modules/
+dist/
+build/
+.cache/
+.parcel-cache/
+coverage/
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+.env
+.env.*
+
+venv/
+.venv/
+ENV/
+env/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+
+# Python artifacts
+*.pyc
+*.pyo
+*.pyd
+
+# Frontend artifacts
+frontend/.vercel/
+
+# Trae/IDE artifacts
+.trae/
+
+# OS junk
+Thumbs.db
